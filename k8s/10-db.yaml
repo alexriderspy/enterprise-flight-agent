@@ -1,0 +1,38 @@
+# For the demo cluster. In production use a managed Postgres and only change DATABASE_URL.
+apiVersion: v1
+kind: Service
+metadata: {name: db, namespace: flights}
+spec:
+  selector: {app: db}
+  ports: [{port: 5432}]
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata: {name: db, namespace: flights}
+spec:
+  serviceName: db
+  selector: {matchLabels: {app: db}}
+  template:
+    metadata: {labels: {app: db}}
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:17-alpine
+          env:
+            - {name: POSTGRES_USER, value: agent}
+            - {name: POSTGRES_DB, value: flights}
+            - {name: PGDATA, value: /data/pg}
+            - name: POSTGRES_PASSWORD
+              valueFrom: {secretKeyRef: {name: database, key: password}}
+          readinessProbe:
+            exec: {command: [pg_isready, -U, agent, -d, flights]}
+          volumeMounts:
+            - {name: data, mountPath: /data}
+            - {name: schema, mountPath: /docker-entrypoint-initdb.d}
+      volumes:
+        - {name: schema, configMap: {name: schema}}
+  volumeClaimTemplates:
+    - metadata: {name: data}
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources: {requests: {storage: 1Gi}}

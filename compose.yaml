@@ -1,0 +1,47 @@
+x-app: &app
+  build: .
+  image: flight-agent:1.0.0
+  environment: &env
+    DATABASE_URL: postgresql://agent:agent@db:5432/flights
+    PUBLIC_KEY_PATH: /keys/public.pem
+  volumes: ["./keys/public.pem:/keys/public.pem:ro"]
+  depends_on:
+    db: {condition: service_healthy}
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment: {POSTGRES_USER: agent, POSTGRES_PASSWORD: agent, POSTGRES_DB: flights}
+    volumes: ["./db:/docker-entrypoint-initdb.d:ro"]
+    ports: ["5433:5432"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "agent", "-d", "flights"]
+      interval: 2s
+      retries: 20
+
+  flights:
+    <<: *app
+    command: python -m flight_agent.servers.flights
+  bookings:
+    <<: *app
+    command: python -m flight_agent.servers.bookings
+  rules:
+    <<: *app
+    command: python -m flight_agent.servers.rules
+  payments:
+    <<: *app
+    command: python -m flight_agent.servers.payments
+
+  api:
+    <<: *app
+    environment:
+      <<: *env
+      MODEL: ${MODEL:-ollama:qwen2.5:7b}
+      OLLAMA_URL: ${OLLAMA_URL:-http://host.docker.internal:11434}
+      PRIVATE_KEY_PATH: /keys/private.pem
+      FLIGHTS_URL: http://flights:9001/mcp
+      BOOKINGS_URL: http://bookings:9002/mcp
+      RULES_URL: http://rules:9003/mcp
+      PAYMENTS_URL: http://payments:9004/mcp
+    volumes: ["./keys:/keys:ro"]
+    ports: ["8000:8000"]

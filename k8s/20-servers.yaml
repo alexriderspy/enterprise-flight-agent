@@ -1,0 +1,171 @@
+apiVersion: v1
+kind: Service
+metadata: {name: flights, namespace: flights}
+spec:
+  selector: {app: flights}
+  ports: [{port: 9001}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: flights, namespace: flights}
+spec:
+  replicas: 2
+  selector: {matchLabels: {app: flights}}
+  template:
+    metadata: {labels: {app: flights}}
+    spec:
+      automountServiceAccountToken: false
+      securityContext: {runAsNonRoot: true, runAsUser: 10001}
+      containers:
+        - name: flights
+          image: flight-agent:1.0.0
+          readinessProbe:
+            httpGet: {path: /health, port: 9001}
+          livenessProbe:
+            httpGet: {path: /health, port: 9001}
+            initialDelaySeconds: 20
+            periodSeconds: 20
+            timeoutSeconds: 10
+          command: [python, -m, flight_agent.servers.flights]
+          ports: [{containerPort: 9001}]
+          envFrom: [{configMapRef: {name: settings}}]
+          env:
+            - name: DATABASE_URL
+              valueFrom: {secretKeyRef: {name: database, key: url}}
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {memory: 512Mi}
+          securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+          volumeMounts:
+            - {name: public-key, mountPath: /public, readOnly: true}
+      volumes:
+        - {name: public-key, secret: {secretName: public-key}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: bookings, namespace: flights}
+spec:
+  selector: {app: bookings}
+  ports: [{port: 9002}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: bookings, namespace: flights}
+spec:
+  replicas: 2
+  selector: {matchLabels: {app: bookings}}
+  template:
+    metadata: {labels: {app: bookings}}
+    spec:
+      automountServiceAccountToken: false
+      securityContext: {runAsNonRoot: true, runAsUser: 10001}
+      containers:
+        - name: bookings
+          image: flight-agent:1.0.0
+          readinessProbe:
+            httpGet: {path: /health, port: 9002}
+          livenessProbe:
+            httpGet: {path: /health, port: 9002}
+            initialDelaySeconds: 20
+            periodSeconds: 20
+            timeoutSeconds: 10
+          command: [python, -m, flight_agent.servers.bookings]
+          ports: [{containerPort: 9002}]
+          envFrom: [{configMapRef: {name: settings}}]
+          env:
+            - name: DATABASE_URL
+              valueFrom: {secretKeyRef: {name: database, key: url}}
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {memory: 512Mi}
+          securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+          volumeMounts:
+            - {name: public-key, mountPath: /public, readOnly: true}
+      volumes:
+        - {name: public-key, secret: {secretName: public-key}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: rules, namespace: flights}
+spec:
+  selector: {app: rules}
+  ports: [{port: 9003}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: rules, namespace: flights}
+spec:
+  replicas: 2
+  selector: {matchLabels: {app: rules}}
+  template:
+    metadata: {labels: {app: rules}}
+    spec:
+      automountServiceAccountToken: false
+      securityContext: {runAsNonRoot: true, runAsUser: 10001}
+      containers:
+        - name: rules
+          image: flight-agent:1.0.0
+          readinessProbe:
+            httpGet: {path: /health, port: 9003}
+          livenessProbe:
+            httpGet: {path: /health, port: 9003}
+            initialDelaySeconds: 20
+            periodSeconds: 20
+            timeoutSeconds: 10
+          command: [python, -m, flight_agent.servers.rules]
+          ports: [{containerPort: 9003}]
+          envFrom: [{configMapRef: {name: settings}}]
+          env:
+            - name: DATABASE_URL
+              valueFrom: {secretKeyRef: {name: database, key: url}}
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {memory: 512Mi}
+          securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+          volumeMounts:
+            - {name: public-key, mountPath: /public, readOnly: true}
+      volumes:
+        - {name: public-key, secret: {secretName: public-key}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: payments, namespace: flights}
+spec:
+  selector: {app: payments}
+  ports: [{port: 9004}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: payments, namespace: flights}
+spec:
+  replicas: 2
+  selector: {matchLabels: {app: payments}}
+  template:
+    metadata: {labels: {app: payments}}
+    spec:
+      automountServiceAccountToken: false
+      securityContext: {runAsNonRoot: true, runAsUser: 10001}
+      containers:
+        - name: payments
+          image: flight-agent:1.0.0
+          readinessProbe:
+            httpGet: {path: /health, port: 9004}
+          livenessProbe:
+            httpGet: {path: /health, port: 9004}
+            initialDelaySeconds: 20
+            periodSeconds: 20
+            timeoutSeconds: 10
+          command: [python, -m, flight_agent.servers.payments]
+          ports: [{containerPort: 9004}]
+          envFrom: [{configMapRef: {name: settings}}]
+          env:
+            - name: DATABASE_URL
+              valueFrom: {secretKeyRef: {name: database, key: url}}
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {memory: 512Mi}
+          securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+          volumeMounts:
+            - {name: public-key, mountPath: /public, readOnly: true}
+      volumes:
+        - {name: public-key, secret: {secretName: public-key}}

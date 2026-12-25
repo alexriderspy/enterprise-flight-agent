@@ -1,0 +1,16 @@
+apiVersion: v1
+kind: Namespace
+metadata: {name: flights}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: settings, namespace: flights}
+data:
+  MODEL: "ollama:qwen2.5:7b"
+  OLLAMA_URL: "http://192.168.5.2:11434"  # your laptop, seen from inside the Colima cluster
+  FLIGHTS_URL: "http://flights:9001/mcp"
+  BOOKINGS_URL: "http://bookings:9002/mcp"
+  RULES_URL: "http://rules:9003/mcp"
+  PAYMENTS_URL: "http://payments:9004/mcp"
+  PRIVATE_KEY_PATH: /private/private.pem
+  PUBLIC_KEY_PATH: /public/public.pem

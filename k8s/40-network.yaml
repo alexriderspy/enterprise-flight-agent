@@ -1,0 +1,9 @@
+# Only the API may talk to the payments server.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: payments-only-from-api, namespace: flights}
+spec:
+  podSelector: {matchLabels: {app: payments}}
+  policyTypes: [Ingress]
+  ingress:
+    - from: [{podSelector: {matchLabels: {app: api}}}]

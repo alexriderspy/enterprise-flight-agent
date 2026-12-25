@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flight help</title>
+<style>
+  :root { --ink:#14202e; --soft:#5b6878; --line:#dde3ea; --paper:#f3f5f8; --card:#fff; --blue:#1553d6; --amber:#ffc233; --good:#0b7a48; --bad:#c0302b }
+  * { box-sizing:border-box }
+  body { margin:0; font:17px/1.5 system-ui, sans-serif; color:var(--ink); background:var(--paper) }
+  header { background:var(--ink); color:#fff; padding:16px 24px; display:flex; gap:10px; align-items:center; flex-wrap:wrap }
+  header b { flex:1; font-size:20px }
+  button { font:inherit; cursor:pointer; border-radius:10px; padding:9px 16px; border:1px solid var(--line); background:var(--card); color:var(--ink) }
+  button:disabled { opacity:.45; cursor:default }
+  header button { background:none; color:#c8d2de; border-color:#3a4a5c; padding:6px 14px }
+  header button.on { background:var(--amber); border-color:var(--amber); color:var(--ink) }
+  .go { background:var(--blue); border-color:var(--blue); color:#fff }
+  button:focus-visible, input:focus-visible { outline:3px solid #8fb0ff; outline-offset:2px }
+  main { max-width:860px; margin:0 auto; padding:24px }
+  #log { display:grid; gap:12px; min-height:56vh; align-content:start }
+  .me, .bot { padding:12px 16px; border-radius:16px; max-width:80% }
+  .me { justify-self:end; background:var(--blue); color:#fff }
+  .bot { justify-self:start; background:var(--card); border:1px solid var(--line); white-space:pre-wrap }
+  .step { color:var(--soft); font:14px/1.5 ui-monospace, monospace; padding-left:14px; border-left:3px solid var(--line); overflow-wrap:anywhere }
+  .step.good { color:var(--good); border-color:var(--good) } .step.bad { color:var(--bad); border-color:var(--bad) }
+  .rule { background:#fff8e3; border:1px solid #f0dca0; border-radius:12px; padding:12px 16px; font-size:15px }
+  .rule small { display:block; color:var(--soft); margin-top:4px }
+  .cards { display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:12px }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:16px; display:grid; gap:4px; align-content:start }
+  .card strong { font-size:20px } .card span { color:var(--soft); font-size:15px } .card button { margin-top:10px }
+  form { display:flex; gap:10px; margin-top:20px }
+  input { flex:1; min-width:0; font:inherit; padding:13px 16px; border:1px solid var(--line); border-radius:12px }
+</style>
+<header>
+  <b>Flight help</b>
+  <button data-user="ananya">Ananya</button><button data-user="rahul">Rahul</button>
+  <button data-user="farah">Farah</button><button data-user="meera">Meera, manager</button>
+</header>
+<main>
+  <div id="log" aria-live="polite"></div>
+  <form id="form"><input id="text" aria-label="Message" placeholder="Tell us what happened"><button class="go">Send</button></form>
+</main>
+<script>
+  const $ = (id) => document.getElementById(id);
+  const rupees = (n) => "₹" + n.toLocaleString("en-IN");
+  let token, thread, turn = 0;
+
+  function make(tag, kind, text) {
+    const el = document.createElement(tag);
+    el.className = kind || ""; el.textContent = text || "";
+    return el;
+  }
+  function add(el) { $("log").append(el); el.scrollIntoView({ block: "end" }); return el; }
+
+  const call = (path, body) => fetch(path, {
+    method: body ? "POST" : "GET",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: body && JSON.stringify(body),
+  });
+
+  function card(title, lines, buttons) {
+    const el = make("div", "card");
+    el.append(make("strong", "", title), ...lines.map((line) => make("span", "", line)));
+    for (const [label, kind, run] of buttons) {
+      const button = make("button", kind, label);
+      button.onclick = () => { el.parentNode.querySelectorAll("button").forEach((b) => (b.disabled = true)); run(); };
+      el.append(button);
+    }
+    return el;
+  }
+
+  function choices(wait) {
+    const pick = (value, label) => () => { none.disabled = true; add(make("div", "me", label)); follow(call(`/choices/${wait.id}`, { pick: value })); };
+    const none = make("button", "", "None of these");
+    const row = make("div", "cards");
+    for (const f of wait.flights) {
+      const extra = f.fare - wait.refund;
+      row.append(card(f.number, [`Leaves ${f.departs}`, `Lands ${f.arrives}`, extra > 0 ? `${rupees(extra)} more than you paid` : "Nothing extra to pay"],
+        [["Take this flight", "go", pick(f.flight_id, `I'll take ${f.number}`)]]));
+    }
+    row.append(card("Full refund", [`${rupees(wait.refund)} back to you`], [["Refund me", "", pick("refund", "Refund me")]]));
+    add(row);
+    none.onclick = () => { none.disabled = true; row.querySelectorAll("button").forEach((b) => (b.disabled = true)); pick("none", "None of these")(); };
+    add(none);
+  }
+
+  function show(event) {
+    if (event.type === "thread") thread = event.thread_id;
+    if (event.type === "text") add(make("div", "bot", event.text));
+    if (event.type === "status" && event.status === "failed") add(make("div", "step bad", "Something went wrong and nothing was changed after the last step you saw. Please start a new chat."));
+    if (event.type === "error") add(make("div", "step bad", event.text));
+    if (event.type === "tool") add(make("div", "step", `${event.name}(${JSON.stringify(event.args)})`));
+    if (event.type === "rules") for (const rule of event.rules) {
+      const el = make("div", "rule", rule.body); el.append(make("small", "", rule.source)); add(el);
+    }
+    if (event.type === "result" && event.node !== "look_up") add(make("div", `step ${/^(Refused|Not done|A manager said no)/.test(event.text) ? "bad" : event.node === "act" ? "good" : ""}`, event.text));
+    if (event.type === "wait" && event.kind === "choice") choices(event);
+    if (event.type === "wait" && event.kind === "approval") add(make("div", "step", "Waiting for a manager to approve this"));
+  }
+
+  // Read the live stream. If it breaks, keep asking where the chat stands until it is settled.
+  async function follow(request) {
+    const mine = ++turn;
+    try {
+      const response = await request;
+      if (!response.ok) return add(make("div", "step bad", (await response.json()).detail));
+      const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+      let rest = "", settled = false;
+      for (let part; !(part = await reader.read()).done;) {
+        const lines = (rest + part.value).split("\n\n");
+        rest = lines.pop();
+        for (const line of lines) {
+          const event = JSON.parse(line.slice(6));
+          if (mine === turn) show(event);
+          settled ||= event.type === "error" || (event.type === "status" && event.status !== "retrying");
+        }
+      }
+      if (settled) return;
+    } catch { /* the server went away: fall through and check back */ }
+    if (mine === turn) add(make("div", "step bad", "Connection lost. Checking back..."));
+    while (mine === turn && thread) {
+      await new Promise((done) => setTimeout(done, 2000));
+      try {
+        const chat = await (await call(`/chats/${thread}`)).json();
+        if (chat.status === "running") continue;
+        if (chat.wait) show({ type: "wait", ...chat.wait });
+        else show({ type: "text", text: chat.messages.at(-1).text });
+        return;
+      } catch { /* still down */ }
+    }
+  }
+
+  async function approvals() {
+    const mine = ++turn;
+    while (mine === turn) {
+      const list = await (await call("/approvals")).json();
+      if (mine !== turn) return;
+      const row = make("div", "cards");
+      for (const { id, owner, question } of list) {
+        const flight = question.offer.flights.find((f) => f.flight_id === question.action.flight_id);
+        const what = flight ? [`Move to ${flight.number}`, `${rupees(flight.fare - question.offer.refund)} extra`] : ["Full refund", rupees(question.offer.refund)];
+        const decide = (approved) => async () => { await (await call(`/approvals/${id}`, { approved })).text(); };
+        row.append(card(owner, [question.action.pnr, ...what], [["Approve", "go", decide(true)], ["Say no", "", decide(false)]]));
+      }
+      $("log").replaceChildren(list.length ? row : make("div", "step", "Nothing is waiting for you."));
+      await new Promise((done) => setTimeout(done, 2000));
+    }
+  }
+
+  async function login(name) {
+    turn++;
+    const data = await (await fetch(`/login/${name}`, { method: "POST" })).json();
+    token = data.token; thread = null;
+    $("log").replaceChildren();
+    document.querySelectorAll("[data-user]").forEach((b) => b.classList.toggle("on", b.dataset.user === name));
+    $("form").hidden = data.role === "manager"; $("form").style.display = data.role === "manager" ? "none" : "";
+    if (data.role === "manager") approvals();
+  }
+
+  document.querySelectorAll("[data-user]").forEach((b) => (b.onclick = () => login(b.dataset.user)));
+  $("form").onsubmit = (e) => {
+    e.preventDefault();
+    const message = $("text").value.trim();
+    if (!message) return;
+    $("text").value = ""; add(make("div", "me", message));
+    thread ??= Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
+    follow(call("/chat", { message, thread_id: thread }));
+  };
+  login("ananya");
+</script>
+</html>
