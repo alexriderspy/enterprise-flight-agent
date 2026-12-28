@@ -40,13 +40,13 @@ async def rebook(pnr: str, flight_id: int, idempotency_key: str) -> dict:
         cursor = await conn.execute(
             """
             UPDATE flights SET seats_left = seats_left - 1
-            WHERE id = %s AND seats_left > 0 AND status = 'scheduled'
+            WHERE id = %s AND seats_left > 0 AND status = 'scheduled' AND departs_at > now()
             RETURNING number
             """,
             (flight_id,),
         )
         if await cursor.fetchone() is None:
-            return {"ok": False, "problem": "The last seat on that flight was just taken"}
+            return {"ok": False, "problem": "That flight has left, or its last seat was just taken"}
 
         await conn.execute(
             "UPDATE bookings SET flight_id = %s, status = 'confirmed', last_key = %s "

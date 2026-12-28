@@ -209,3 +209,13 @@ async def test_server_dies_right_after_paying(runner):
         first.kill()
         if second:
             second.terminate()
+
+
+async def test_departed_flight_is_not_booked(runner):
+    await runner.sql("UPDATE flights SET departs_at = now() - interval '1 hour' WHERE id = 102")
+    action = {"type": "rebook", "pnr": "QK7M2A", "flight_id": 102}
+    result = await do_action("ananya", "rules", action, "late")
+    assert result["ok"] is False
+    assert (await one(runner, "SELECT seats_left FROM flights WHERE id = 102"))["seats_left"] == 12
+    booking = await one(runner, "SELECT flight_id, status FROM bookings WHERE pnr = 'QK7M2A'")
+    assert booking == {"flight_id": 100, "status": "cancelled"}
